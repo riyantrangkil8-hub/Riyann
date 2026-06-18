@@ -1,5 +1,5 @@
 """
-Bot Telegram ZuraStore — Versi Tombol
+Bot Telegram AnzNokosFree — Versi Tombol
 Semua navigasi pakai inline keyboard, admin punya panel khusus.
 """
 
@@ -40,7 +40,7 @@ USER_AGENT = (
 USERS_FILE = "users.json"
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
-log = logging.getLogger("zura-bot")
+log = logging.getLogger("anznokosfree")
 
 # ConversationHandler state
 WAITING_RANGE = 1
@@ -381,7 +381,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     track_user(user)
     txt = (
         f"Halo, *{user.first_name}!* 👋\n\n"
-        "Selamat datang di *Bot ZuraStore* 🔥\n"
+        "Selamat datang di *AnzNokosFree* 🔥\n"
         "Pilih menu di bawah:"
     )
     kb = main_menu_keyboard(user.id)
@@ -523,7 +523,7 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         lines = [
             "💰 *Saldo & Revenue*\n",
-            "🏦 *Saldo ZuraStore:*",
+            "🏦 *Saldo Akun:*",
             f"  Ready : `{ready}`",
             f"  Locked: `{locked}`\n",
             "📊 *Statistik Nomor:*",
@@ -751,7 +751,7 @@ def main():
     app.add_handler(conv)
     app.add_handler(CallbackQueryHandler(button_handler))
 
-    log.info("✅ Bot ZuraStore (versi tombol) berjalan...")
+    log.info("✅ AnzNokosFree berjalan...")
     app.run_polling(drop_pending_updates=True)
 
 
