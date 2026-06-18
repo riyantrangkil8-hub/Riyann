@@ -306,6 +306,108 @@ class ZuraClient:
                 break
         return out
 
+    # ─────────────────────────────── auto get number
+    def build_auto_candidates(self) -> list[str]:
+        """
+        Bangun daftar range kandidat untuk auto search.
+        Strategi:
+          1. Range dari sync_data (diurutkan: SUCCESS dulu, lalu terbaru)
+          2. Variasi prefix lebih pendek (hapus 1 digit → jangkauan lebih luas)
+        """
+        data = self.sync_data()
+        if not data:
+            return []
+
+        nums = data.get("numbers") or []
+
+        # Kelompokkan berdasarkan status: success dulu, lalu yang lain
+        success_nums = [n for n in nums if n.get("status") == "success"]
+        other_nums   = [n for n in nums if n.get("status") != "success"]
+
+        ordered = (
+            sorted(success_nums, key=lambda x: float(x.get("last_update") or x.get("time") or 0), reverse=True)
+            + sorted(other_nums,  key=lambda x: float(x.get("last_update") or x.get("time") or 0), reverse=True)
+        )
+
+        seen: set[str] = set()
+        candidates: list[str] = []
+
+        for num in ordered:
+            # Range asli dari API (sudah dalam format XXXXXXXX)
+            raw_range = str(num.get("range") or "")
+            if raw_range and raw_range not in seen:
+                seen.add(raw_range)
+                candidates.append(raw_range)
+
+            # Variasi: prefix lebih pendek (hapus 1 digit sebelum XXX)
+            clean = raw_range.rstrip("Xx")
+            if len(clean) > 6:
+                short = clean[:-1] + "XXX"
+                if short not in seen:
+                    seen.add(short)
+                    candidates.append(short)
+
+        return candidates
+
+    def auto_get_number(self, on_progress=None) -> tuple[str | None, str | None, str | None]:
+        """
+        Coba semua range kandidat satu per satu sampai dapat nomor.
+        on_progress(tried, total, current_range) dipanggil tiap iterasi.
+        Return: (number, range_used, error_msg)
+          - Sukses: (number, range_str, None)
+          - Gagal semua: (None, None, pesan_error)
+        """
+        if not self.ensure_login():
+            return None, None, "Gagal login ke website."
+
+        candidates = self.build_auto_candidates()
+        if not candidates:
+            return None, None, "Tidak ada range kandidat ditemukan di riwayat."
+
+        url     = GETNUM_URL + "?ajax=get_number"
+        headers = {
+            "Content-Type": "application/json",
+            "X-Requested-With": "XMLHttpRequest",
+            "Referer": GETNUM_URL,
+        }
+
+        errors: list[str] = []
+        for i, range_str in enumerate(candidates):
+            if on_progress:
+                on_progress(i + 1, len(candidates), range_str)
+
+            try:
+                resp = self.session.post(url, json={"range": range_str}, headers=headers, timeout=20)
+            except requests.RequestException as e:
+                errors.append(f"{range_str}: koneksi error")
+                continue
+
+            if self._relogin_if_needed(resp):
+                try:
+                    resp = self.session.post(url, json={"range": range_str}, headers=headers, timeout=20)
+                except requests.RequestException:
+                    errors.append(f"{range_str}: error setelah login ulang")
+                    continue
+
+            try:
+                d = resp.json()
+            except Exception:
+                errors.append(f"{range_str}: bukan JSON")
+                continue
+
+            if d.get("status") == "success":
+                number = d.get("data", {}).get("full_number") or d.get("data", {}).get("number")
+                if number:
+                    return str(number), range_str, None
+
+            msg = d.get("message") or d.get("error") or "gagal"
+            errors.append(f"`{range_str}`: {msg}")
+
+        summary = "\n".join(errors[:8])
+        if len(errors) > 8:
+            summary += f"\n_...dan {len(errors)-8} lainnya_"
+        return None, None, f"Semua {len(candidates)} range sudah dicoba, tidak ada yang tersedia:\n{summary}"
+
 
 zura = ZuraClient()
 
@@ -338,11 +440,14 @@ STATUS_EMOJI = {"success": "✅", "failed": "❌", "pending": "⏳"}
 def main_menu_keyboard(uid: int) -> InlineKeyboardMarkup:
     rows = [
         [
+            InlineKeyboardButton("🎯 Auto Cari",   callback_data="menu_auto"),
             InlineKeyboardButton("📱 Get Number",  callback_data="menu_getnumber"),
-            InlineKeyboardButton("📋 Riwayat",     callback_data="menu_history"),
         ],
         [
+            InlineKeyboardButton("📋 Riwayat",     callback_data="menu_history"),
             InlineKeyboardButton("💬 SMS / OTP",   callback_data="menu_sms"),
+        ],
+        [
             InlineKeyboardButton("👤 Profil Saya", callback_data="menu_profile"),
         ],
     ]
@@ -403,6 +508,123 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # ── Main menu
     if data == "menu_main":
         await start(update, context)
+
+    # ── Auto Cari Range
+    elif data == "menu_auto":
+        user = q.from_user
+        track_user(user)
+        await q.edit_message_text(
+            "🎯 *Auto Cari Nomor*\n\n"
+            "🔄 Sedang mengambil daftar range dari riwayat...",
+            parse_mode="Markdown",
+        )
+
+        # Bangun kandidat dulu (ringan, bisa sinkron)
+        import asyncio
+        loop       = asyncio.get_event_loop()
+        candidates = await loop.run_in_executor(None, zura.build_auto_candidates)
+
+        if not candidates:
+            await q.edit_message_text(
+                "❌ *Tidak ada range kandidat.*\n\n"
+                "Belum ada riwayat nomor. Coba pakai *Get Number* manual dulu,\n"
+                "lalu gunakan Auto Cari setelah ada riwayat.",
+                parse_mode="Markdown",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("📱 Get Number Manual", callback_data="menu_getnumber")],
+                    [InlineKeyboardButton("🔙 Menu Utama",        callback_data="menu_main")],
+                ])
+            )
+            return
+
+        await q.edit_message_text(
+            f"🎯 *Auto Cari Nomor*\n\n"
+            f"📡 Ditemukan *{len(candidates)}* kandidat range.\n"
+            f"Mulai mencoba satu per satu...",
+            parse_mode="Markdown",
+        )
+
+        # Coba tiap kandidat secara async, update pesan setiap 2 percobaan
+        url     = GETNUM_URL + "?ajax=get_number"
+        headers = {
+            "Content-Type": "application/json",
+            "X-Requested-With": "XMLHttpRequest",
+            "Referer": GETNUM_URL,
+        }
+
+        async def try_range(range_str: str):
+            try:
+                resp = await loop.run_in_executor(
+                    None,
+                    lambda: zura.session.post(url, json={"range": range_str}, headers=headers, timeout=20)
+                )
+                d = resp.json()
+                if d.get("status") == "success":
+                    num = d.get("data", {}).get("full_number") or d.get("data", {}).get("number")
+                    return str(num) if num else None, d.get("message", "ok")
+                return None, d.get("message") or "tidak tersedia"
+            except Exception as e:
+                return None, str(e)[:40]
+
+        found_num   = None
+        found_range = None
+        errors      = []
+
+        for i, rng in enumerate(candidates):
+            # Update progress setiap 2 langkah
+            if i % 2 == 0:
+                try:
+                    await q.edit_message_text(
+                        f"🎯 *Auto Cari* — Mencoba {i+1}/{len(candidates)}\n\n"
+                        f"🔍 Range saat ini: `{rng}`\n"
+                        f"{'✅ ' + str(len([e for e in errors if e.startswith('✅')])) + ' berhasil' if any(e.startswith('✅') for e in errors) else ''}",
+                        parse_mode="Markdown",
+                    )
+                except Exception:
+                    pass
+
+            num, msg = await try_range(rng)
+
+            if num:
+                found_num   = num
+                found_range = rng
+                break
+            else:
+                errors.append(f"❌ `{rng}`: {msg}")
+
+        if found_num:
+            record_number_claimed(str(user.id), True)
+            log.info(f"Auto cari: user {user.id} dapat {found_num} via {found_range}")
+            await q.edit_message_text(
+                f"✅ *Nomor ditemukan!*\n\n"
+                f"📱 `{found_num}`\n"
+                f"📡 Range: `{found_range}`\n"
+                f"🔍 Dicoba: {len(errors)+1}/{len(candidates)} range\n\n"
+                f"Gunakan secepatnya sebelum expired!",
+                parse_mode="Markdown",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🎯 Auto Cari Lagi", callback_data="menu_auto")],
+                    [InlineKeyboardButton("💬 Cek SMS/OTP",    callback_data="menu_sms")],
+                    [InlineKeyboardButton("🔙 Menu Utama",     callback_data="menu_main")],
+                ])
+            )
+        else:
+            record_number_claimed(str(user.id), False)
+            err_preview = "\n".join(errors[:6])
+            if len(errors) > 6:
+                err_preview += f"\n_...dan {len(errors)-6} lainnya_"
+            await q.edit_message_text(
+                f"❌ *Auto Cari Selesai — Tidak Ada Nomor*\n\n"
+                f"Semua *{len(candidates)}* range sudah dicoba dan tidak ada nomor tersedia.\n\n"
+                f"{err_preview}\n\n"
+                f"💡 Coba range manual yang berbeda.",
+                parse_mode="Markdown",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("📱 Input Range Manual", callback_data="menu_getnumber")],
+                    [InlineKeyboardButton("🔄 Coba Auto Lagi",    callback_data="menu_auto")],
+                    [InlineKeyboardButton("🔙 Menu Utama",         callback_data="menu_main")],
+                ])
+            )
 
     # ── Get Number → mulai conversation
     elif data == "menu_getnumber":
