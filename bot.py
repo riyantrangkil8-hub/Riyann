@@ -26,7 +26,7 @@ BASE_URL     = os.environ.get("BASE_URL", "https://x.zurastore.my.id")
 LOGIN_URL    = os.environ.get("LOGIN_URL", f"{BASE_URL}/")
 GETNUM_URL   = os.environ.get("GETNUM_URL", f"{BASE_URL}/dashboardz/getnum/")
 ADMIN_CHAT_ID = os.environ.get("ADMIN_CHAT_ID", "")
-COOLDOWN_HOURS = float(os.environ.get("COOLDOWN_HOURS", "24"))
+COOLDOWN_HOURS = float(os.environ.get("COOLDOWN_HOURS", "0"))
 
 USER_AGENT = (
     "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 "
