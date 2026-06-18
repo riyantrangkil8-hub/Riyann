@@ -1,15 +1,18 @@
 """
-Bot Telegram - Free Number Giveaway untuk pelanggan ZuraStore
-================================================================
-Jalankan: python bot.py
-Secrets diperlukan: TELEGRAM_BOT_TOKEN, ZURA_EMAIL, ZURA_PASSWORD
+Bot Telegram ZuraStore — Semua fitur website ada di sini.
+Perintah:
+  /start        — sambutan
+  /freenumber   — tampilkan prefix terbaru & cara pakai
+  /getnumber <prefix> — ambil nomor dengan prefix tertentu (contoh: /getnumber 2246537)
+  /history      — riwayat nomor hari ini + SMS/OTP
+  /sms          — OTP/SMS terbaru (SUCCESS saja)
+  /status       — status koneksi (admin)
 """
 
 import os
-import re
 import json
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 
 import requests
 from bs4 import BeautifulSoup
@@ -17,24 +20,21 @@ from telegram import Update
 from telegram.ext import Application, CommandHandler, ContextTypes
 
 # ---------------------------------------------------------------------------
-# Konfigurasi (dari environment variables / Replit Secrets)
+# Konfigurasi
 # ---------------------------------------------------------------------------
-BOT_TOKEN    = os.environ.get("TELEGRAM_BOT_TOKEN", "")
-ZURA_EMAIL   = os.environ.get("ZURA_EMAIL", "")
+BOT_TOKEN     = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+ZURA_EMAIL    = os.environ.get("ZURA_EMAIL", "")
 ZURA_PASSWORD = os.environ.get("ZURA_PASSWORD", "")
-BASE_URL     = os.environ.get("BASE_URL", "https://x.zurastore.my.id")
-LOGIN_URL    = os.environ.get("LOGIN_URL", f"{BASE_URL}/")
-GETNUM_URL   = os.environ.get("GETNUM_URL", f"{BASE_URL}/dashboardz/getnum/")
+BASE_URL      = os.environ.get("BASE_URL", "https://x.zurastore.my.id")
 ADMIN_CHAT_ID = os.environ.get("ADMIN_CHAT_ID", "")
-COOLDOWN_HOURS = float(os.environ.get("COOLDOWN_HOURS", "0"))
+
+LOGIN_URL  = f"{BASE_URL}/"
+GETNUM_URL = f"{BASE_URL}/dashboardz/getnum/"
 
 USER_AGENT = (
     "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
 )
-
-COOLDOWN_FILE       = "cooldowns.json"
-DEBUG_RESPONSE_FILE = "last_response.html"
 
 logging.basicConfig(
     level=logging.INFO,
@@ -44,117 +44,58 @@ log = logging.getLogger("zura-bot")
 
 
 # ---------------------------------------------------------------------------
-# Cooldown per user Telegram (disimpan di file JSON lokal)
-# ---------------------------------------------------------------------------
-def _load_cooldowns() -> dict:
-    if os.path.exists(COOLDOWN_FILE):
-        try:
-            with open(COOLDOWN_FILE, "r") as f:
-                return json.load(f)
-        except (json.JSONDecodeError, IOError):
-            return {}
-    return {}
-
-
-def _save_cooldowns(data: dict) -> None:
-    with open(COOLDOWN_FILE, "w") as f:
-        json.dump(data, f)
-
-
-def check_and_set_cooldown(user_id: str):
-    """Return None kalau boleh klaim, atau sisa jam (float) kalau masih cooldown."""
-    if COOLDOWN_HOURS <= 0:
-        return None
-
-    data = _load_cooldowns()
-    now  = datetime.utcnow().timestamp()
-    last = data.get(user_id)
-
-    if last is not None:
-        elapsed_hours = (now - last) / 3600
-        if elapsed_hours < COOLDOWN_HOURS:
-            return COOLDOWN_HOURS - elapsed_hours
-
-    data[user_id] = now
-    _save_cooldowns(data)
-    return None
-
-
-# ---------------------------------------------------------------------------
-# Client untuk komunikasi ke website ZuraStore
+# ZuraClient
 # ---------------------------------------------------------------------------
 class ZuraClient:
     def __init__(self):
         self.session = requests.Session()
         self.session.headers.update({
             "User-Agent": USER_AGENT,
-            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept": "text/html,application/xhtml+xml,*/*;q=0.8",
             "Accept-Language": "id-ID,id;q=0.9,en;q=0.8",
         })
         self.logged_in = False
 
-    def _get_csrf_token(self, url: str) -> str | None:
-        """Ambil CSRF token dari halaman login (jika ada)."""
-        try:
-            resp = self.session.get(url, timeout=15)
-            soup = BeautifulSoup(resp.text, "html.parser")
-            # Coba berbagai nama field CSRF yang umum dipakai
-            for name in ("csrfmiddlewaretoken", "_token", "csrf_token", "_csrf"):
-                tag = soup.find("input", {"name": name})
-                if tag and tag.get("value"):
-                    return tag["value"]
-        except Exception:
-            pass
-        return None
-
+    # ------------------------------------------------------------------ login
     def login(self) -> bool:
-        """Login ke ZuraStore dan simpan session cookie."""
         if not ZURA_EMAIL or not ZURA_PASSWORD:
             log.error("ZURA_EMAIL / ZURA_PASSWORD belum diisi di Secrets")
             return False
 
-        # Coba dapatkan CSRF token terlebih dulu
-        csrf = self._get_csrf_token(LOGIN_URL)
+        # Ambil CSRF token (jika ada)
+        csrf = None
+        try:
+            r0 = self.session.get(LOGIN_URL, timeout=15)
+            soup = BeautifulSoup(r0.text, "html.parser")
+            for name in ("csrfmiddlewaretoken", "_token", "csrf_token", "_csrf"):
+                tag = soup.find("input", {"name": name})
+                if tag and tag.get("value"):
+                    csrf = tag["value"]
+                    break
+        except Exception:
+            pass
 
-        payload: dict = {
-            "email":    ZURA_EMAIL,
-            "password": ZURA_PASSWORD,
-        }
+        payload: dict = {"email": ZURA_EMAIL, "password": ZURA_PASSWORD}
         if csrf:
             payload["_token"] = csrf
-            log.info("CSRF token ditemukan, disertakan di login payload.")
 
         try:
-            resp = self.session.post(
-                LOGIN_URL,
-                data=payload,
-                allow_redirects=True,
-                timeout=15,
-            )
+            resp = self.session.post(LOGIN_URL, data=payload, allow_redirects=True, timeout=15)
         except requests.RequestException as e:
-            log.error(f"Gagal menghubungi LOGIN_URL: {e}")
+            log.error(f"Gagal login: {e}")
             return False
 
-        # Deteksi login sukses: URL berubah ke dashboard, atau ada tanda logout
         success = (
             "dashboardz" in resp.url
             or "dashboard" in resp.url
             or "logout" in resp.text.lower()
-            or "log out" in resp.text.lower()
-            or "sign out" in resp.text.lower()
         )
-
         if success:
             self.logged_in = True
-            log.info(f"Login berhasil. URL sekarang: {resp.url}")
+            log.info(f"Login berhasil → {resp.url}")
             return True
 
-        log.warning(
-            f"Login GAGAL. URL sekarang: {resp.url} | "
-            "Respons disimpan ke last_response.html untuk debug."
-        )
-        with open(DEBUG_RESPONSE_FILE, "w", encoding="utf-8") as f:
-            f.write(f"<!-- URL: {resp.url} -->\n{resp.text}")
+        log.warning(f"Login GAGAL, URL: {resp.url}")
         self.logged_in = False
         return False
 
@@ -163,206 +104,398 @@ class ZuraClient:
             return self.login()
         return True
 
-    def _parse_number(self, html: str) -> str | None:
-        """
-        Coba beberapa strategi parsing untuk mendapatkan nomor dari halaman.
-        1. Regex nomor HP internasional (non-Indonesia terlebih dulu karena dari
-           screenshot terlihat nomor seperti 224653751987 / 23672920975)
-        2. Regex nomor HP Indonesia (08xx / +628xx)
-        3. Ambil teks nomor dari elemen HTML yang umum (td, span, p, dll)
-        """
-        # Strategi 1: Nomor internasional panjang (10-15 digit, dimulai angka)
-        match = re.search(r"\b([0-9]{10,15})\b", html)
-        if match:
-            return match.group(1)
-
-        # Strategi 2: Nomor Indonesia
-        match = re.search(r"(\+?62|0)8[0-9]{8,11}", html)
-        if match:
-            return match.group(0)
-
-        # Strategi 3: Parsing HTML untuk elemen tabel / badge
-        try:
-            soup = BeautifulSoup(html, "html.parser")
-            for tag in soup.find_all(["td", "span", "p", "div", "h2", "h3"]):
-                text = tag.get_text(strip=True)
-                m = re.search(r"\b([0-9]{10,15})\b", text)
-                if m:
-                    return m.group(1)
-        except Exception:
-            pass
-
-        return None
-
-    def get_free_number(self):
-        """
-        Ambil nomor dari /dashboardz/getnum/.
-        Return: (nomor_str | None, pesan_error | None)
-        """
-        if not self.ensure_login():
-            return None, "Gagal login ke website. Periksa email/password di Secrets."
-
-        try:
-            resp = self.session.get(GETNUM_URL, timeout=20)
-        except requests.RequestException as e:
-            return None, f"Gagal menghubungi website: {e}"
-
-        # Sesi habis → login ulang sekali
+    def _relogin_if_needed(self, resp: requests.Response) -> bool:
+        """True jika sesi habis dan berhasil login ulang."""
         if "login" in resp.url.lower() or resp.status_code in (401, 403):
-            log.info("Sesi habis, mencoba login ulang...")
             self.logged_in = False
-            if not self.login():
-                return None, "Sesi habis dan gagal login ulang."
-            try:
-                resp = self.session.get(GETNUM_URL, timeout=20)
-            except requests.RequestException as e:
-                return None, f"Gagal menghubungi website setelah login ulang: {e}"
+            return self.login()
+        return False
 
-        if resp.status_code != 200:
-            return None, f"Website membalas status HTTP {resp.status_code}"
-
-        number = self._parse_number(resp.text)
-        if number:
-            return number, None
-
-        # Simpan HTML mentah untuk debugging
-        with open(DEBUG_RESPONSE_FILE, "w", encoding="utf-8") as f:
-            f.write(f"<!-- URL: {resp.url} -->\n{resp.text}")
-
-        return (
-            None,
-            "Nomor tidak ditemukan di halaman. Kemungkinan stok habis, "
-            f"atau format berbeda. Debug info tersimpan di {DEBUG_RESPONSE_FILE}.",
-        )
-
-    def get_number_history(self) -> list[dict]:
+    # ----------------------------------------------------------- get_number
+    def get_number(self, prefix: str) -> tuple[str | None, str | None]:
         """
-        Ambil riwayat nomor dari halaman dashboard (bukan getnum).
-        Cocok untuk menampilkan nomor SUCCESS terakhir.
+        POST ke ?ajax=get_number dengan { range: prefix }.
+        Format range: harus diakhiri minimal 3 X, contoh: 22465375XXX
+        Return (full_number, None) atau (None, pesan_error).
         """
         if not self.ensure_login():
-            return []
+            return None, "Gagal login. Periksa email/password di Secrets."
 
-        dashboard_url = f"{BASE_URL}/dashboardz/"
+        # Pastikan range diakhiri XXX (hapus X yang sudah ada, lalu tambah XXX)
+        clean = prefix.rstrip("Xx")
+        range_str = clean + "XXX"
+
+        url = GETNUM_URL + "?ajax=get_number"
+        headers = {
+            "Content-Type": "application/json",
+            "X-Requested-With": "XMLHttpRequest",
+            "Referer": GETNUM_URL,
+        }
         try:
-            resp = self.session.get(dashboard_url, timeout=15)
-        except requests.RequestException:
-            return []
+            resp = self.session.post(
+                url, json={"range": range_str}, headers=headers, timeout=20
+            )
+        except requests.RequestException as e:
+            return None, f"Koneksi error: {e}"
 
-        if resp.status_code != 200:
-            return []
+        if self._relogin_if_needed(resp):
+            try:
+                resp = self.session.post(
+                    url, json={"range": prefix}, headers=headers, timeout=20
+                )
+            except requests.RequestException as e:
+                return None, f"Koneksi error setelah login ulang: {e}"
 
-        results = []
         try:
-            soup = BeautifulSoup(resp.text, "html.parser")
-            # Cari baris tabel yang berisi nomor dan status
-            rows = soup.find_all("tr")
-            for row in rows:
-                cells = row.find_all(["td", "th"])
-                if len(cells) >= 2:
-                    number_text = cells[0].get_text(strip=True)
-                    if re.match(r"^[0-9]{10,15}$", number_text):
-                        status_text = row.get_text(strip=True)
-                        is_success  = "success" in status_text.lower()
-                        results.append({
-                            "number": number_text,
-                            "success": is_success,
-                        })
+            data = resp.json()
         except Exception:
-            pass
+            return None, f"Response bukan JSON (status {resp.status_code}). Mungkin sesi habis."
 
-        return results
+        if data.get("status") == "success":
+            number = data.get("data", {}).get("full_number") or data.get("data", {}).get("number")
+            if number:
+                return str(number), None
+            return None, "Nomor tidak ada di response JSON."
+
+        msg = data.get("message") or data.get("error") or "Gagal mendapatkan nomor."
+        return None, msg
+
+    # ----------------------------------------------------------- sync_data
+    def sync_data(self) -> dict | None:
+        """
+        GET ?ajax=sync_data → { numbers: [...], sms: [...] }
+        Setiap number: { full_number, number, status, country, operator, time, last_update }
+        Setiap sms:    { number, time, otp, is_wa }
+        """
+        if not self.ensure_login():
+            return None
+
+        url = GETNUM_URL + "?ajax=sync_data"
+        headers = {"X-Requested-With": "XMLHttpRequest", "Referer": GETNUM_URL}
+        try:
+            resp = self.session.get(url, headers=headers, timeout=20)
+        except requests.RequestException:
+            return None
+
+        if self._relogin_if_needed(resp):
+            try:
+                resp = self.session.get(url, headers=headers, timeout=20)
+            except requests.RequestException:
+                return None
+
+        try:
+            return resp.json()
+        except Exception:
+            return None
+
+    # ------------------------------------------- history (nomor + SMS hari ini)
+    def get_today_history(self) -> list[dict]:
+        """
+        Ambil riwayat hari ini dari sync_data, gabungkan nomor + SMS/OTP.
+        Return list of dict: { full_number, status, country, operator, time_ago, otp, is_wa }
+        """
+        data = self.sync_data()
+        if not data:
+            return []
+
+        numbers = data.get("numbers") or []
+        sms_list = data.get("sms") or []
+
+        now = datetime.now(timezone.utc).timestamp()
+
+        def time_ago(ts):
+            if not ts:
+                return "?"
+            diff = int(now - ts)
+            if diff < 60:
+                return "Baru saja"
+            elif diff < 3600:
+                return f"{diff // 60} menit lalu"
+            elif diff < 86400:
+                return f"{diff // 3600} jam lalu"
+            else:
+                return f"{diff // 86400} hari lalu"
+
+        # Filter hari ini
+        start_of_today = datetime.now(timezone.utc).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        ).timestamp()
+
+        result = []
+        used_sms: set[str] = set()
+
+        for num in numbers:
+            ts = num.get("last_update") or num.get("time") or 0
+            if ts < start_of_today:
+                continue
+
+            full_num = str(num.get("full_number") or num.get("number") or "")
+            status   = num.get("status", "pending")
+            country  = num.get("country", "")
+            operator = num.get("operator", "")
+
+            # Cari SMS yang cocok
+            matched_sms = []
+            for sms in sms_list:
+                sms_num = str(sms.get("number", ""))
+                if sms_num == full_num or sms_num in full_num or full_num in sms_num:
+                    key = f"{sms_num}_{sms.get('time')}_{sms.get('otp')}"
+                    if key not in used_sms:
+                        used_sms.add(key)
+                        matched_sms.append(sms)
+
+            if matched_sms:
+                for sms in matched_sms:
+                    result.append({
+                        "full_number": full_num,
+                        "status": "success",
+                        "country": country,
+                        "operator": operator,
+                        "time_ago": time_ago(sms.get("time") or ts),
+                        "otp": sms.get("otp", ""),
+                        "is_wa": sms.get("is_wa", False),
+                    })
+            else:
+                disp_status = "failed" if status == "success" else status
+                result.append({
+                    "full_number": full_num,
+                    "status": disp_status,
+                    "country": country,
+                    "operator": operator,
+                    "time_ago": time_ago(ts),
+                    "otp": "",
+                    "is_wa": False,
+                })
+
+        result.sort(key=lambda x: x["status"] == "success", reverse=True)
+        return result
+
+    # ----------------------------------------------- latest OTP / SMS only
+    def get_latest_sms(self, limit: int = 10) -> list[dict]:
+        """Ambil SMS/OTP terbaru dari sync_data."""
+        data = self.sync_data()
+        if not data:
+            return []
+        sms_list = data.get("sms") or []
+        sms_list.sort(key=lambda x: x.get("time") or 0, reverse=True)
+        return sms_list[:limit]
+
+    # ----------------------------------------------- recent prefixes
+    def get_recent_prefixes(self, n: int = 8) -> list[str]:
+        """
+        Ambil range dari nomor terbaru (untuk saran ke user).
+        Pakai field 'range' dari API (sudah dalam format 22465375XXX).
+        """
+        data = self.sync_data()
+        if not data:
+            return []
+        numbers = data.get("numbers") or []
+        seen: set[str] = set()
+        ranges: list[str] = []
+        for num in sorted(numbers, key=lambda x: int(x.get("last_update") or x.get("time") or 0), reverse=True):
+            r = str(num.get("range") or "")
+            if r and r not in seen:
+                seen.add(r)
+                ranges.append(r)
+            if len(ranges) >= n:
+                break
+        return ranges
 
 
 zura_client = ZuraClient()
 
 
 # ---------------------------------------------------------------------------
-# Handler Telegram
+# Helpers
+# ---------------------------------------------------------------------------
+def is_admin(user_id: int) -> bool:
+    if not ADMIN_CHAT_ID:
+        return True  # kalau tidak diset, semua dianggap admin
+    return str(user_id) == str(ADMIN_CHAT_ID)
+
+
+STATUS_EMOJI = {"success": "✅", "failed": "❌", "pending": "⏳"}
+
+
+# ---------------------------------------------------------------------------
+# Handler /start
 # ---------------------------------------------------------------------------
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
-        "Halo! 👋\n\n"
-        "Selamat datang di bot *Free Number* ZuraStore.\n\n"
-        "Perintah yang tersedia:\n"
-        "• /freenumber — klaim nomor gratis\n"
-        "• /history — lihat riwayat nomor hari ini\n"
-        "• /status — cek status koneksi (admin)\n",
+        "Halo! 👋 Selamat datang di *Bot ZuraStore*\n\n"
+        "📋 *Perintah tersedia:*\n"
+        "• `/freenumber` — lihat prefix aktif & cara ambil nomor\n"
+        "• `/getnumber <prefix>` — ambil nomor (contoh: `/getnumber 2246537`)\n"
+        "• `/history` — riwayat nomor + SMS/OTP hari ini\n"
+        "• `/sms` — OTP terbaru yang masuk\n"
+        "• `/status` — cek koneksi ke website\n",
         parse_mode="Markdown",
     )
 
 
+# ---------------------------------------------------------------------------
+# Handler /freenumber — tampilkan prefix aktif
+# ---------------------------------------------------------------------------
 async def freenumber(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    user_id  = str(update.effective_user.id)
+    msg = await update.message.reply_text("🔄 Mengambil prefix aktif...")
+
+    prefixes = zura_client.get_recent_prefixes(8)
+
+    if prefixes:
+        prefix_list = "\n".join(f"  • `/getnumber {p}`" for p in prefixes)
+        await msg.edit_text(
+            "📡 *Range yang baru dipakai:*\n\n"
+            f"{prefix_list}\n\n"
+            "Ketik salah satu di atas, atau masukkan range sendiri:\n"
+            "`/getnumber 22465375XXX`",
+            parse_mode="Markdown",
+        )
+    else:
+        await msg.edit_text(
+            "Ketik `/getnumber <range>` untuk ambil nomor.\n"
+            "Contoh: `/getnumber 22465375XXX`\n\n"
+            "Range = awalan nomor diakhiri XXX.\n"
+            "Cek `/history` untuk lihat range yang pernah dipakai.",
+            parse_mode="Markdown",
+        )
+
+
+# ---------------------------------------------------------------------------
+# Handler /getnumber <prefix>
+# ---------------------------------------------------------------------------
+async def getnumber(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id  = update.effective_user.id
     username = update.effective_user.first_name or "User"
 
-    remaining = check_and_set_cooldown(user_id)
-    if remaining is not None:
-        hours   = int(remaining)
-        minutes = int((remaining - hours) * 60)
+    if not context.args:
         await update.message.reply_text(
-            f"⏳ *{username}*, kamu sudah klaim nomor gratis baru-baru ini.\n"
-            f"Coba lagi dalam ±*{hours} jam {minutes} menit*.",
+            "⚠️ Masukkan prefix nomor.\n"
+            "Contoh: `/getnumber 2246537`\n\n"
+            "Gunakan `/freenumber` untuk melihat prefix yang tersedia.",
             parse_mode="Markdown",
         )
         return
 
-    msg = await update.message.reply_text("🔄 Sedang mengambil nomor, tunggu sebentar...")
+    prefix = context.args[0].strip()
+    msg    = await update.message.reply_text(f"🔄 Mencari nomor dengan prefix `{prefix}`...", parse_mode="Markdown")
 
-    number, error = zura_client.get_free_number()
+    number, error = zura_client.get_number(prefix)
 
     if error:
-        await msg.edit_text(
-            f"❌ *Gagal mengambil nomor:*\n{error}",
-            parse_mode="Markdown",
-        )
-        log.error(f"getnum error untuk user {user_id}: {error}")
+        await msg.edit_text(f"❌ *Gagal:*\n{error}", parse_mode="Markdown")
+        log.error(f"getnumber error user {user_id} prefix {prefix}: {error}")
         return
 
     await msg.edit_text(
-        f"✅ *Nomor gratis kamu:*\n`{number}`\n\n"
-        f"Gunakan secepatnya sebelum expired!",
+        f"✅ *Nomor berhasil didapat!*\n\n"
+        f"📱 `{number}`\n\n"
+        f"Gunakan secepatnya sebelum expired.\n"
+        f"Cek OTP dengan `/sms` setelah ada SMS masuk.",
         parse_mode="Markdown",
     )
-    log.info(f"User {user_id} ({username}) berhasil klaim nomor {number}")
+    log.info(f"User {user_id} ({username}) dapat nomor {number} (prefix: {prefix})")
 
 
+# ---------------------------------------------------------------------------
+# Handler /history
+# ---------------------------------------------------------------------------
 async def history(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Tampilkan riwayat nomor SUCCESS dari dashboard."""
-    msg = await update.message.reply_text("🔄 Mengambil riwayat nomor...")
+    msg = await update.message.reply_text("🔄 Mengambil riwayat hari ini...")
 
-    records = zura_client.get_number_history()
+    records = zura_client.get_today_history()
+
     if not records:
         await msg.edit_text(
-            "📭 Tidak ada riwayat nomor yang bisa ditampilkan.\n"
-            "Pastikan akun sudah login dan ada data di dashboard."
+            "📭 Belum ada aktivitas hari ini.\n"
+            "Gunakan `/getnumber <prefix>` untuk ambil nomor pertama."
         )
         return
 
-    success_nums = [r["number"] for r in records if r["success"]]
-    all_nums     = [r["number"] for r in records]
+    success_r = [r for r in records if r["status"] == "success"]
+    failed_r  = [r for r in records if r["status"] == "failed"]
+    pending_r = [r for r in records if r["status"] == "pending"]
 
-    lines = ["📋 *Riwayat Nomor Hari Ini:*\n"]
-    if success_nums:
-        lines.append("✅ *SUCCESS:*")
-        for n in success_nums[:5]:
-            lines.append(f"  `{n}`")
-    if all_nums:
-        lines.append(f"\n📊 Total tercatat: {len(all_nums)} nomor")
+    lines = [f"📋 *Riwayat Hari Ini* ({len(records)} nomor)\n"]
+    lines.append(f"✅ {len(success_r)} SUCCESS  ❌ {len(failed_r)} FAILED  ⏳ {len(pending_r)} PENDING\n")
+
+    shown = 0
+    for r in records[:15]:
+        emoji = STATUS_EMOJI.get(r["status"], "❓")
+        line  = f"{emoji} `{r['full_number']}`"
+        if r["country"]:
+            line += f" — {r['country']}"
+        if r["otp"]:
+            otp_clean = r["otp"].replace("`", "'")[:80]
+            line += f"\n   💬 _{otp_clean}_"
+        lines.append(line)
+        shown += 1
+
+    if len(records) > 15:
+        lines.append(f"\n_... dan {len(records) - 15} nomor lainnya_")
 
     await msg.edit_text("\n".join(lines), parse_mode="Markdown")
 
 
+# ---------------------------------------------------------------------------
+# Handler /sms
+# ---------------------------------------------------------------------------
+async def sms(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    msg = await update.message.reply_text("🔄 Mengambil SMS/OTP terbaru...")
+
+    sms_list = zura_client.get_latest_sms(limit=10)
+
+    if not sms_list:
+        await msg.edit_text(
+            "📭 Belum ada SMS/OTP yang masuk.\n"
+            "Daftarkan nomor terlebih dahulu, lalu tunggu SMS masuk."
+        )
+        return
+
+    lines = ["💬 *SMS / OTP Terbaru:*\n"]
+    for s in sms_list:
+        num  = s.get("number", "?")
+        otp  = (s.get("otp") or "").strip().replace("`", "'")
+        ts   = s.get("time", 0)
+        wa   = " ⚠️ WA" if s.get("is_wa") else ""
+
+        if ts:
+            diff = int(datetime.now(timezone.utc).timestamp() - ts)
+            if diff < 60:
+                t_str = "Baru saja"
+            elif diff < 3600:
+                t_str = f"{diff // 60} mnt lalu"
+            else:
+                t_str = f"{diff // 3600} jam lalu"
+        else:
+            t_str = "?"
+
+        lines.append(f"📱 `{num}`{wa} — _{t_str}_")
+        if otp:
+            lines.append(f"   `{otp[:120]}`")
+
+    await msg.edit_text("\n".join(lines), parse_mode="Markdown")
+
+
+# ---------------------------------------------------------------------------
+# Handler /status
+# ---------------------------------------------------------------------------
 async def status(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Cek status koneksi ke website — khusus admin kalau ADMIN_CHAT_ID diisi."""
-    if ADMIN_CHAT_ID and str(update.effective_user.id) != str(ADMIN_CHAT_ID):
+    if not is_admin(update.effective_user.id):
         await update.message.reply_text("⛔ Perintah ini hanya untuk admin.")
         return
 
     state = "Login aktif ✅" if zura_client.logged_in else "Belum/Gagal login ❌"
+    data  = zura_client.sync_data()
+    if data is not None:
+        nums = len(data.get("numbers") or [])
+        smss = len(data.get("sms") or [])
+        detail = f"\n📊 Data: {nums} nomor, {smss} SMS"
+    else:
+        detail = "\n⚠️ Tidak bisa ambil data dari website."
+
     await update.message.reply_text(
-        f"🔌 *Status Koneksi ZuraStore:*\n{state}\n\n"
-        f"BASE\\_URL: `{BASE_URL}`",
+        f"🔌 *Status ZuraStore:*\n{state}{detail}\n\n"
+        f"🌐 `{BASE_URL}`",
         parse_mode="Markdown",
     )
 
@@ -377,12 +510,14 @@ def main():
         raise SystemExit("❌ ZURA_EMAIL / ZURA_PASSWORD belum di-set di Replit Secrets")
 
     app = Application.builder().token(BOT_TOKEN).build()
-    app.add_handler(CommandHandler("start",       start))
-    app.add_handler(CommandHandler("freenumber",  freenumber))
-    app.add_handler(CommandHandler("history",     history))
-    app.add_handler(CommandHandler("status",      status))
+    app.add_handler(CommandHandler("start",      start))
+    app.add_handler(CommandHandler("freenumber", freenumber))
+    app.add_handler(CommandHandler("getnumber",  getnumber))
+    app.add_handler(CommandHandler("history",    history))
+    app.add_handler(CommandHandler("sms",        sms))
+    app.add_handler(CommandHandler("status",     status))
 
-    log.info("✅ Bot ZuraStore berjalan... tekan Ctrl+C untuk berhenti.")
+    log.info("✅ Bot ZuraStore berjalan...")
     app.run_polling(drop_pending_updates=True)
 
 

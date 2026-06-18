@@ -1,15 +1,653 @@
-<!-- URL: https://x.zurastore.my.id/login -->
+<!-- URL: https://x.zurastore.my.id/dashboardz/getnum/ -->
+
 <!DOCTYPE html>
-<html style="height:100%">
+<html lang="id">
 <head>
-<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
-<title> 404 Not Found
-</title><style>@media (prefers-color-scheme:dark){body{background-color:#000!important}}</style></head>
-<body style="color: #444; margin:0;font: normal 14px/20px Arial, Helvetica, sans-serif; height:100%; background-color: #fff;">
-<div style="height:auto; min-height:100%; ">     <div style="text-align: center; width:800px; margin-left: -400px; position:absolute; top: 30%; left:50%;">
-        <h1 style="margin:0; font-size:150px; line-height:150px; font-weight:bold;">404</h1>
-<h2 style="margin-top:20px;font-size: 30px;">Not Found
-</h2>
-<p>The resource requested could not be found on this server!</p>
-</div></div><div style="color:#f0f0f0; font-size:12px;margin:auto;padding:0px 30px 0px 30px;position:relative;clear:both;height:100px;margin-top:-101px;background-color:#474747;border-top: 1px solid rgba(0,0,0,0.15);box-shadow: 0 1px 0 rgba(255, 255, 255, 0.3) inset;">
-<br>Proudly powered by LiteSpeed Web Server<p>Please be advised that LiteSpeed Technologies Inc. is not a web hosting company and, as such, has no control over content found on this site.</p></div></body></html>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Get Number - Zura Panel</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    
+    <style>
+        /* --- CSS Variabel TEMA DEEP SPACE --- */
+        :root {
+            --bg-dark-blue: #020617;  
+            --bg-deep-purple: #1e1b4b; 
+            --accent-purple: #8b5cf6;  
+            --accent-blue: #3b82f6;    
+            --accent-green: #10b981;
+            --accent-yellow: #fbc02d;
+            --text-light: #f8fafc;     
+            --text-muted: #94a3b8;     
+            
+            /* Glassmorphism Gelap */
+            --glass-bg: rgba(15, 23, 42, 0.6);
+            --glass-border: rgba(139, 92, 246, 0.3);
+            --glass-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.5);
+            --glow-shadow: 0 0 20px rgba(139, 92, 246, 0.4);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
+        
+        body { 
+            background-color: var(--bg-dark-blue);
+            background-image: radial-gradient(ellipse at bottom, var(--bg-deep-purple) 0%, var(--bg-dark-blue) 100%);
+            color: var(--text-light);
+            display: flex; flex-direction: column; min-height: 100vh;
+            padding-top: 100px; overflow-x: hidden; position: relative;
+        }
+
+        /* --- SPACE BACKGROUND EFFECTS --- */
+        .space-container {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; z-index: -1; overflow: hidden;
+        }
+
+        .stars-twinkling {
+            position: absolute; width: 2px; height: 2px; background: transparent;
+            box-shadow: 10vw 15vh #fff, 30vw 45vh #fff, 80vw 10vh #fff, 
+                        55vw 60vh #fff, 90vw 80vh #fff, 15vw 85vh #fff,
+                        40vw 20vh #ddd, 70vw 30vh #ccc, 20vw 70vh #eee;
+            animation: twinkle-light 4s infinite ease-in-out alternate;
+        }
+        .stars-twinkling::after {
+            content: ''; position: absolute; top: 50vh; left: 30vw; width: 3px; height: 3px; background: transparent;
+             box-shadow: 5vw 5vh #fff, 25vw 35vh #ccc, 75vw 5vh #fff, 
+                        50vw 55vh #eee, 85vw 75vh #fff, 10vw 80vh #ddd;
+             animation: twinkle-light 6s infinite ease-in-out alternate-reverse;
+        }
+        @keyframes twinkle-light {
+            0% { opacity: 0.2; }
+            50% { opacity: 1; }
+            100% { opacity: 0.4; }
+        }
+
+        .planet {
+            position: absolute; border-radius: 50%;
+            animation: float-planet 10s ease-in-out infinite alternate;
+        }
+        .planet-1 {
+            top: 15%; left: 10%; width: 120px; height: 120px;
+            background: radial-gradient(circle at 30% 30%, var(--accent-purple), var(--bg-deep-purple) 60%, #000 100%); 
+            box-shadow: 0 0 30px rgba(139, 92, 246, 0.2); opacity: 0.8;
+        }
+        .planet-2 {
+            bottom: 20%; right: 15%; width: 80px; height: 80px;
+            background: radial-gradient(circle at 30% 30%, var(--accent-blue), var(--bg-dark-blue) 60%, #000 100%); 
+            opacity: 0.6; animation-delay: -5s; animation-duration: 12s;
+        }
+        @keyframes float-planet {
+            0% { transform: translateY(0px); }
+            100% { transform: translateY(-20px); }
+        }
+
+        /* --- NAVBAR & SIDEBAR (DARK GLASS) --- */
+        .navbar { 
+            background: var(--glass-bg); width: 92%; max-width: 1200px; border-radius: 50px; 
+            display: flex; align-items: center; justify-content: space-between; 
+            padding: 10px 25px; box-shadow: var(--glass-shadow); border: 1px solid var(--glass-border); 
+            backdrop-filter: blur(15px); -webkit-backdrop-filter: blur(15px);
+            position: fixed; top: 25px; left: 0; right: 0; margin: 0 auto; z-index: 100;
+            transition: transform 0.4s, opacity 0.4s;
+        }
+        .navbar.nav-hidden { transform: translateY(-150%); opacity: 0; pointer-events: none; }
+        
+        .nav-brand-left { display: flex; align-items: center; gap: 12px; }
+        .nav-logo { width: 42px; height: 42px; border-radius: 50%; object-fit: cover; border: 2px solid var(--accent-purple); box-shadow: 0 0 10px var(--accent-purple); }
+        .brand-title { font-size: 1.3rem; font-weight: 700; background: linear-gradient(to right, #fff, var(--accent-blue)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        
+        .hamburger { 
+            background: rgba(255,255,255,0.1); border: 1px solid var(--glass-border); color: var(--text-light); 
+            font-size: 1.2rem; cursor: pointer; transition: 0.3s; width: 42px; height: 42px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .hamburger:hover { color: #fff; background: var(--accent-purple); box-shadow: 0 0 20px var(--accent-purple); transform: scale(1.1); }
+
+        .sidebar { position: fixed; top: 0; left: -320px; width: 280px; height: 100vh; background: var(--glass-bg); border-right: 1px solid var(--glass-border); backdrop-filter: blur(15px); box-shadow: 10px 0 30px rgba(0,0,0,0.5); transition: left 0.4s; z-index: 1000; padding: 30px 20px; display: flex; flex-direction: column; overflow-y: auto; }
+        .sidebar.open { left: 0; }
+        .sidebar-header { display: flex; justify-content: flex-end; margin-bottom: 30px; }
+        .close-btn { background: none; border: none; color: var(--text-muted); font-size: 1.5rem; cursor: pointer; transition: color 0.3s; }
+        .close-btn:hover { color: var(--accent-purple); }
+        
+        .sidebar-menu { display: flex; flex-direction: column; gap: 5px; }
+        .menu-item { color: var(--text-muted); text-decoration: none; padding: 14px 16px; border-radius: 12px; display: flex; align-items: center; gap: 15px; transition: 0.3s; font-weight: 600; font-size: 0.95rem; position: relative; cursor: pointer; }
+        .menu-item i { width: 24px; text-align: center; font-size: 1.1rem; }
+        .menu-item:hover { color: var(--text-light); background: rgba(139, 92, 246, 0.1); }
+        .menu-item.active { color: var(--accent-purple); background: rgba(139, 92, 246, 0.15); border: 1px solid var(--glass-border); }
+        .menu-item.active::before { content: ''; position: absolute; left: 6px; top: 50%; transform: translateY(-50%); width: 8px; height: 8px; background-color: var(--accent-purple); border-radius: 50%; box-shadow: 0 0 10px var(--accent-purple); }
+
+        .dropdown-btn { justify-content: space-between; }
+        .dropdown-btn .fa-chevron-down { font-size: 0.8rem; transition: transform 0.3s; width: auto; }
+        .dropdown-btn.open .fa-chevron-down { transform: rotate(180deg); color: var(--accent-purple); }
+        .submenu { display: flex; flex-direction: column; gap: 5px; margin-left: 20px; border-left: 1px solid var(--glass-border); padding-left: 15px; margin-top: 5px; max-height: 0; overflow: hidden; transition: max-height 0.3s ease-in-out; }
+        .submenu.show { max-height: 200px; } 
+        .submenu a { color: var(--text-muted); text-decoration: none; padding: 10px; border-radius: 8px; font-size: 0.9rem; transition: 0.3s; }
+        .submenu a:hover { color: var(--accent-purple); background: rgba(139, 92, 246, 0.1); }
+        .overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(2, 6, 23, 0.7); opacity: 0; visibility: hidden; transition: 0.4s; z-index: 999; backdrop-filter: blur(3px); }
+        .overlay.active { opacity: 1; visibility: visible; }
+
+        /* --- MAIN CONTENT (DARK GLASS) --- */
+        .main-container { max-width: 1200px; width: 100%; margin: 0 auto; padding: 0 15px; display: flex; flex-direction: column; gap: 20px; flex: 1; margin-bottom: 40px; z-index: 1; }
+
+        .action-card { 
+            background: var(--glass-bg); backdrop-filter: blur(15px); border: 1px solid var(--glass-border); 
+            padding: 30px 25px; border-radius: 15px; box-shadow: var(--glass-shadow); 
+            display: flex; flex-direction: column; align-items: center; gap: 15px;
+        }
+        
+        .input-label {
+            font-size: 1.2rem; font-weight: 800; color: var(--text-light); 
+            text-align: center; letter-spacing: 1px; margin-bottom: 5px;
+            text-shadow: 0 0 10px rgba(139, 92, 246, 0.5);
+        }
+
+        .action-col { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 400px; }
+
+        .input-box { display: flex; align-items: center; background: rgba(0,0,0,0.4); border: 1px solid var(--glass-border); border-radius: 10px; padding: 10px 15px; transition: 0.3s; width: 100%;}
+        .input-box:focus-within { border-color: var(--accent-blue); box-shadow: 0 0 15px rgba(59, 130, 246, 0.4); background: rgba(0,0,0,0.6); }
+        .input-box i { color: var(--text-muted); margin-right: 10px; }
+        .input-box input { flex: 1; background: transparent; border: none; color: white; padding: 5px 0; outline: none; font-size: 1rem; width: 100%; }
+        
+        .btn-get { 
+            width: 100%; justify-content: center;
+            background: linear-gradient(135deg, var(--accent-purple), var(--accent-blue)); color: white; border: none; padding: 14px 20px; border-radius: 10px; font-weight: bold; cursor: pointer; transition: 0.3s; box-shadow: 0 0 15px rgba(139, 92, 246, 0.4); display: flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 1.05rem;
+        }
+        .btn-get:hover { transform: translateY(-2px); box-shadow: 0 0 25px rgba(59, 130, 246, 0.6); filter: brightness(1.2); }
+        .btn-get:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+        .result-container { background: var(--glass-bg); backdrop-filter: blur(15px); border: 1px solid var(--glass-border); border-radius: 15px; overflow: hidden; display: flex; flex-direction: column; box-shadow: var(--glass-shadow); }
+        .result-header { background: rgba(0,0,0,0.4); padding: 15px 20px; font-weight: bold; border-bottom: 1px solid var(--glass-border); display: flex; justify-content: space-between; align-items: center;}
+        
+        .date-nav { display: flex; justify-content: center; align-items: center; gap: 20px; padding: 15px; background: rgba(255,255,255,0.02); border-bottom: 1px solid var(--glass-border); }
+        .btn-date { background: transparent; border: none; color: var(--accent-blue); font-size: 1.2rem; cursor: pointer; transition: 0.3s; padding: 5px 10px; border-radius: 6px; }
+        .btn-date:hover:not(:disabled) { background: rgba(59, 130, 246, 0.1); color: var(--accent-purple); }
+        .btn-date:disabled { color: var(--text-muted); cursor: not-allowed; opacity: 0.5; }
+        .date-label { font-weight: 700; width: 120px; text-align: center; color: var(--text-light); }
+
+        .number-list { display: flex; flex-direction: column; min-height: 200px;}
+        .num-item { padding: 18px 20px; border-bottom: 1px solid var(--glass-border); display: flex; flex-direction: column; gap: 12px; transition: 0.3s; }
+        .num-item:hover { background: rgba(139, 92, 246, 0.05); }
+        .num-grid { display: grid; grid-template-columns: 1.5fr 1fr 0.8fr; align-items: center; gap: 10px; }
+
+        .col-number { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+        .the-number { font-size: 1.15rem; font-weight: 800; color: var(--text-light); letter-spacing: 1px; font-family: 'Consolas', monospace; }
+        
+        .status-badge { padding: 3px 10px; border-radius: 6px; font-size: 0.65rem; font-weight: bold; text-transform: uppercase; border: 1px solid transparent; }
+        .s-pending { background: rgba(245, 158, 11, 0.1); color: #fbbf24; border-color: rgba(245, 158, 11, 0.3); }
+        .s-success { background: rgba(16, 185, 129, 0.1); color: #34d399; border-color: rgba(16, 185, 129, 0.3); }
+        .s-failed { background: rgba(239, 68, 68, 0.1); color: #f87171; border-color: rgba(239, 68, 68, 0.3); }
+
+        .col-geo { display: flex; flex-direction: column; gap: 4px; }
+        .country-text { font-size: 0.9rem; font-weight: 600; color: var(--text-light); }
+        .operator-text { font-size: 0.8rem; color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
+
+        .col-time { text-align: right; }
+        .time-badge { display: inline-block; font-size: 0.8rem; color: var(--text-muted); }
+
+        .sms-block { background: rgba(0, 0, 0, 0.5); border-radius: 8px; padding: 10px 15px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid rgba(139, 92, 246, 0.2); flex-wrap: nowrap; }
+        .sms-text { color: var(--text-light); font-size: 0.85rem; font-family: 'Consolas', monospace; word-break: break-word; line-height: 1.4; flex: 1;}
+        .btn-copy-sms { background: var(--accent-blue); color: white; border: none; padding: 8px 15px; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 0.8rem; transition: 0.3s; display: flex; align-items: center; gap: 6px; flex-shrink: 0; box-shadow: 0 0 10px rgba(59, 130, 246, 0.4); }
+        .btn-copy-sms:hover { background: var(--accent-purple); transform: translateY(-2px); box-shadow: 0 0 15px rgba(139, 92, 246, 0.6); }
+
+        .pagination { display: flex; justify-content: center; align-items: center; padding: 15px; gap: 15px; background: rgba(0,0,0,0.2); }
+        .btn-page { background: rgba(255,255,255,0.05); border: 1px solid var(--glass-border); color: white; padding: 8px 15px; border-radius: 8px; cursor: pointer; transition: 0.3s; }
+        .btn-page:hover:not(:disabled) { background: rgba(139, 92, 246, 0.2); border-color: var(--accent-purple); }
+        .btn-page:disabled { opacity: 0.5; cursor: not-allowed; }
+        .page-info { font-size: 0.9rem; color: var(--text-muted); }
+
+        /* --- STATS FOOTER --- */
+        .stats-footer { background: rgba(0,0,0,0.4); padding: 25px 20px; border-top: 1px solid var(--glass-border); }
+        .stats-top { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; margin-bottom: 20px; gap: 10px; }
+        .price-text { font-size: 0.9rem; color: #fbbf24; font-weight: bold; border: 1px solid rgba(245, 158, 11, 0.3); padding: 5px 15px; border-radius: 8px; background: rgba(245, 158, 11, 0.1); display: inline-flex; align-items: center; gap: 6px; }
+        .perf-text { font-size: 0.85rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; font-weight: 600; }
+        
+        .stats-cards-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; margin-bottom: 15px; }
+        .sc-card { background: rgba(0,0,0,0.3); border-radius: 10px; padding: 15px; text-align: center; border: 1px solid var(--glass-border); display: flex; flex-direction: column; gap: 5px; position: relative; overflow: hidden; }
+        .sc-success { border-bottom: 3px solid #10b981; }
+        .sc-failed { border-bottom: 3px solid #ef4444; }
+        .sc-pending { border-bottom: 3px solid #fbc02d; }
+        .sc-title { font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; font-weight: bold; }
+        .sc-val { font-size: 1.6rem; color: var(--text-light); font-weight: 800; }
+        .sc-pct { font-size: 0.85rem; font-weight: 700; }
+        .sc-success .sc-pct { color: #34d399; }
+        .sc-failed .sc-pct { color: #f87171; }
+        
+        .progress-bar-container { width: 100%; height: 6px; background: rgba(255,255,255,0.05); border-radius: 10px; display: flex; overflow: hidden; }
+        .prog-success { background: #10b981; transition: width 0.5s ease; }
+        .prog-failed { background: #ef4444; transition: width 0.5s ease; }
+
+        #toast { position: fixed; bottom: 20px; right: 20px; background: var(--accent-purple); color: white; padding: 12px 20px; border-radius: 8px; font-weight: bold; box-shadow: 0 0 20px rgba(139, 92, 246, 0.6); transform: translateY(100px); opacity: 0; transition: 0.4s; z-index: 9999; border: 1px solid var(--glass-border); }
+        #toast.show { transform: translateY(0); opacity: 1; }
+
+        footer { background: var(--glass-bg); backdrop-filter: blur(15px); padding: 25px; text-align: center; border-top: 1px solid var(--glass-border); margin-top: auto; z-index: 1; }
+        .footer-text { color: var(--text-muted); font-size: 0.9rem; margin-bottom: 12px; }
+        .footer-links a { color: var(--accent-blue); text-decoration: none; font-size: 0.9rem; font-weight: 500; transition: color 0.3s; margin: 0 5px; }
+        .footer-links a:hover { color: var(--accent-purple); }
+        .footer-links span { color: var(--glass-border); }
+
+        @media (max-width: 650px) {
+            .action-card { padding: 20px; }
+            .input-label { font-size: 1.1rem; }
+            .input-box { padding: 8px 12px; }
+            .btn-get { padding: 12px 15px; font-size: 1rem; }
+
+            .num-item { padding: 15px; gap: 10px; }
+            .num-grid { grid-template-columns: 1.5fr 1fr 0.8fr; gap: 5px; align-items: center; }
+            .the-number { font-size: 0.85rem; }
+            .status-badge { font-size: 0.55rem; padding: 2px 6px; }
+            .country-text { font-size: 0.75rem; }
+            .operator-text { font-size: 0.65rem; }
+            .time-badge { font-size: 0.65rem; padding: 0; text-align: right; }
+            
+            .sms-block { gap: 8px; padding: 10px; }
+            .sms-text { font-size: 0.7rem; }
+            .btn-copy-sms { padding: 6px 10px; font-size: 0.7rem; }
+
+            .stats-cards-grid { gap: 8px; }
+            .sc-card { padding: 10px; }
+            .sc-val { font-size: 1.3rem; }
+            .sc-title { font-size: 0.65rem; }
+            .sc-pct { font-size: 0.75rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="space-container">
+        <div class="stars-twinkling"></div>
+        <div class="planet planet-1"></div>
+        <div class="planet planet-2"></div>
+    </div>
+
+    <nav class="navbar" id="navbar">
+        <div class="nav-brand-left">
+            <img src="../../assets/logo.png" alt="Logo" class="nav-logo" onerror="this.src='https://zura14.web.id/mptourl/zuralogo_1761593400.jpg'">
+            <span class="brand-title">Zura Panel</span>
+        </div>
+        <button class="hamburger" onclick="toggleSidebar()"><i class="fas fa-bars"></i></button>
+    </nav>
+
+    <div class="sidebar" id="sidebar">
+        <div class="sidebar-header"><button class="close-btn" onclick="toggleSidebar()"><i class="fas fa-times"></i></button></div>
+        <div class="sidebar-menu">
+            <a href="../" class="menu-item"><i class="fas fa-home"></i> Dashboard</a>
+            <a href="." class="menu-item active"><i class="fas fa-mobile-screen-button"></i> Get Number</a>
+            <a href="../consol" class="menu-item"><i class="fas fa-terminal"></i> Consol</a>
+            <div class="menu-item dropdown-btn" onclick="toggleDropdown()">
+                <div style="display: flex; align-items: center; gap: 15px;"><i class="fas fa-grip"></i> Other</div>
+                <i class="fas fa-chevron-down" id="dropIcon"></i>
+            </div>
+            <div class="submenu" id="otherMenu">
+                <a href="../profil"><i class="fas fa-user-circle" style="width: 20px;"></i> Profil</a>
+                <a href="../payment"><i class="fas fa-wallet" style="width: 20px;"></i> Payment</a>
+                <a href="../../logout" style="color: #ef4444;"><i class="fas fa-sign-out-alt" style="width: 20px;"></i> Log out</a>
+            </div>
+        </div>
+    </div>
+    <div class="overlay" id="overlay" onclick="toggleSidebar()"></div>
+
+    <div id="toast"><i class="fas fa-check-circle"></i> Berhasil disalin!</div>
+
+    <div class="main-container">
+
+        <div class="action-card">
+            <div class="input-label">Enter your range</div>
+            <div class="action-col">
+                <div class="input-box">
+                    <i class="fas fa-satellite-dish"></i>
+                    <input type="text" id="rangeInput" placeholder="Range (Contoh: 23276345XXX)" oninput="updateUrlQuery()">
+                </div>
+                <button class="btn-get" id="btnGetNum" onclick="requestNumber()">
+                    <i class="fas fa-sim-card"></i> Get Number
+                </button>
+            </div>
+        </div>
+
+        <div class="result-container">
+            <div class="result-header">
+                <span><i class="fas fa-list-ul"></i> Riwayat Nomor</span>
+                <span id="syncIndicator" style="font-size: 0.8rem; color: var(--text-muted);"><i class="fas fa-circle-notch fa-spin"></i> Live Sync</span>
+            </div>
+            
+            <div class="date-nav">
+                <button class="btn-date" id="btnPrevDate" onclick="changeDate(-1)"><i class="fas fa-chevron-left"></i></button>
+                <div class="date-label" id="dateLabel">Today</div>
+                <button class="btn-date" id="btnNextDate" onclick="changeDate(1)"><i class="fas fa-chevron-right"></i></button>
+            </div>
+
+            <div class="number-list" id="numberList">
+                <div style="padding: 30px; text-align: center; color: var(--text-muted);">Memuat data...</div>
+            </div>
+
+            <div class="pagination">
+                <button class="btn-page" id="btnPrev" onclick="changePage(-1)"><i class="fas fa-chevron-left"></i></button>
+                <div class="page-info">Halaman <span id="currentPage">1</span> dari <span id="totalPages">1</span></div>
+                <button class="btn-page" id="btnNext" onclick="changePage(1)"><i class="fas fa-chevron-right"></i></button>
+            </div>
+
+            <div class="stats-footer">
+                <div class="stats-top">
+                    <div class="price-text"><i class="fas fa-tag"></i> $0.0032 USD / OTP</div>
+                    <div class="perf-text">Daily Performance Analysis</div>
+                </div>
+                
+                <div class="stats-cards-grid">
+                    <div class="sc-card sc-success">
+                        <div class="sc-title">Success</div>
+                        <div class="sc-val" id="stSuccess">0</div>
+                        <div class="sc-pct" id="pctSuccess">0%</div>
+                    </div>
+                    <div class="sc-card sc-failed">
+                        <div class="sc-title">Failed</div>
+                        <div class="sc-val" id="stFailed">0</div>
+                        <div class="sc-pct" id="pctFailed">0%</div>
+                    </div>
+                    <div class="sc-card sc-pending">
+                        <div class="sc-title">Pending</div>
+                        <div class="sc-val" id="stPending">0</div>
+                        <div class="sc-pct" style="color: var(--text-muted);"><i class="fas fa-clock"></i></div>
+                    </div>
+                </div>
+
+                <div class="progress-bar-container">
+                    <div class="prog-success" id="barSuccess" style="width: 0%;"></div>
+                    <div class="prog-failed" id="barFailed" style="width: 0%;"></div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <footer>
+        <div class="footer-text">&copy; 2026 ZuraStore - All rights reserved.</div>
+    </footer>
+
+    <script>
+        function toggleSidebar() { document.getElementById('sidebar').classList.toggle('open'); document.getElementById('overlay').classList.toggle('active'); }
+        function toggleDropdown() { document.getElementById('otherMenu').classList.toggle('show'); document.querySelector('.dropdown-btn').classList.toggle('open'); }
+        
+        let lastScrollTop = 0;
+        window.addEventListener("scroll", function() {
+            let navbar = document.getElementById("navbar");
+            let scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+            if (scrollTop > lastScrollTop && scrollTop > 50) navbar.classList.add("nav-hidden");
+            else navbar.classList.remove("nav-hidden");
+            lastScrollTop = scrollTop <= 0 ? 0 : scrollTop; 
+        });
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.innerHTML = `<i class="fas fa-check-circle"></i> ${msg}`;
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 3000);
+        }
+
+        function copyToClipboard(text, isMsg = false) {
+            const tempInput = document.createElement("textarea");
+            tempInput.value = text;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            document.execCommand("copy");
+            document.body.removeChild(tempInput);
+            
+            if(isMsg) showToast("Pesan SMS disalin!");
+            else showToast("Nomor disalin: " + text);
+        }
+
+        function timeAgo(unixTimestamp) {
+            const seconds = Math.floor((Date.now() / 1000) - unixTimestamp);
+            if (seconds < 60) return "Just now";
+            const minutes = Math.floor(seconds / 60);
+            if (minutes < 60) return `${minutes} Min ago`;
+            const hours = Math.floor(minutes / 60);
+            if (hours < 24) return `${hours} Hour ago`;
+            const days = Math.floor(hours / 24);
+            return `${days} Day ago`;
+        }
+
+        let myNumbers = [];
+        let mySms = [];
+        
+        let currentPage = 1;
+        const itemsPerPage = 15; 
+        let dateOffset = 0; 
+
+        window.onload = () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.has('prefik')) {
+                document.getElementById('rangeInput').value = urlParams.get('prefik');
+            }
+            updateDateLabel();
+            syncData(); 
+            setInterval(syncData, 5000); 
+        };
+
+        function updateUrlQuery() {
+            const val = document.getElementById('rangeInput').value;
+            const newUrl = window.location.protocol + "//" + window.location.host + window.location.pathname + '?prefik=' + encodeURIComponent(val);
+            window.history.pushState({path:newUrl}, '', newUrl);
+        }
+
+        function changeDate(step) {
+            dateOffset += step;
+            if (dateOffset > 0) dateOffset = 0;
+            if (dateOffset < -6) dateOffset = -6;
+            
+            currentPage = 1; 
+            updateDateLabel();
+            renderList();
+        }
+
+        function updateDateLabel() {
+            document.getElementById('btnNextDate').disabled = (dateOffset === 0);
+            document.getElementById('btnPrevDate').disabled = (dateOffset === -6);
+            
+            if (dateOffset === 0) {
+                document.getElementById('dateLabel').innerText = "Today";
+            } else if (dateOffset === -1) {
+                document.getElementById('dateLabel').innerText = "Yesterday";
+            } else {
+                const d = new Date(Date.now() + dateOffset * 86400000);
+                document.getElementById('dateLabel').innerText = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+            }
+        }
+
+        async function requestNumber() {
+            const range = document.getElementById('rangeInput').value;
+            
+            if(!range) return alert("Masukkan Range dulu!");
+
+            const btn = document.getElementById('btnGetNum');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+
+            try {
+                const res = await fetch('?ajax=get_number', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ range: range }) 
+                });
+                const json = await res.json();
+                
+                if(json.status === 'success') {
+                    copyToClipboard(json.data.full_number);
+                    
+                    if (dateOffset !== 0) {
+                        dateOffset = 0;
+                        updateDateLabel();
+                    }
+                    syncData(); 
+                } else {
+                    alert(json.message);
+                }
+            } catch (e) {
+                alert("Koneksi Error. Coba lagi.");
+            }
+
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-sim-card"></i> Get Number';
+        }
+
+        async function syncData() {
+            try {
+                const res = await fetch('?ajax=sync_data');
+                const json = await res.json();
+                
+                myNumbers = json.numbers || [];
+                mySms = json.sms || [];
+                
+                renderList();
+            } catch(e) {
+                console.log("Sync error");
+            }
+        }
+
+        function renderList() {
+            let displayItems = [];
+            let usedSms = new Set();
+
+            myNumbers.forEach(numObj => {
+                const availableSms = mySms.filter(s => {
+                    const isMatch = (s.number == numObj.full_number || s.number == numObj.number);
+                    const smsHash = s.number + '_' + s.time + '_' + s.otp;
+                    return isMatch && !usedSms.has(smsHash);
+                });
+
+                if (availableSms.length > 0) {
+                    availableSms.forEach(sms => {
+                        const smsHash = sms.number + '_' + sms.time + '_' + sms.otp;
+                        usedSms.add(smsHash);
+                        
+                        displayItems.push({
+                            ...numObj,
+                            display_status: 'success',
+                            display_sms: sms,
+                            sort_time: sms.time 
+                        });
+                    });
+                } else {
+                    displayItems.push({
+                        ...numObj,
+                        display_status: numObj.status === 'success' ? 'failed' : numObj.status, 
+                        display_sms: null,
+                        sort_time: numObj.last_update || numObj.time
+                    });
+                }
+            });
+
+            const now = new Date();
+            const targetDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + dateOffset);
+            const startOfDay = Math.floor(targetDate.getTime() / 1000);
+            const endOfDay = startOfDay + 86399;
+
+            let filteredItems = displayItems.filter(item => item.sort_time >= startOfDay && item.sort_time <= endOfDay);
+            filteredItems.sort((a, b) => b.sort_time - a.sort_time);
+
+            let sCount = filteredItems.filter(n => n.display_status === 'success').length;
+            let fCount = filteredItems.filter(n => n.display_status === 'failed').length;
+            let pCount = filteredItems.filter(n => n.display_status === 'pending').length;
+            
+            let totalFinished = sCount + fCount; 
+            let totalAll = sCount + fCount + pCount;
+
+            let sPct = totalFinished > 0 ? ((sCount / totalFinished) * 100).toFixed(1) : 0;
+            let fPct = totalFinished > 0 ? ((fCount / totalFinished) * 100).toFixed(1) : 0;
+
+            document.getElementById('stSuccess').innerText = sCount;
+            document.getElementById('stFailed').innerText = fCount;
+            document.getElementById('stPending').innerText = pCount;
+
+            document.getElementById('pctSuccess').innerText = sPct + '%';
+            document.getElementById('pctFailed').innerText = fPct + '%';
+
+            document.getElementById('barSuccess').style.width = (totalAll > 0 ? (sCount/totalAll)*100 : 0) + '%';
+            document.getElementById('barFailed').style.width = (totalAll > 0 ? (fCount/totalAll)*100 : 0) + '%';
+
+            const totalItems = filteredItems.length;
+            const totalPages = Math.ceil(totalItems / itemsPerPage) || 1;
+            
+            if(currentPage > totalPages) currentPage = totalPages;
+            
+            document.getElementById('currentPage').innerText = currentPage;
+            document.getElementById('totalPages').innerText = totalPages;
+            document.getElementById('btnPrev').disabled = (currentPage === 1);
+            document.getElementById('btnNext').disabled = (currentPage === totalPages);
+
+            const container = document.getElementById('numberList');
+            container.innerHTML = '';
+
+            if(totalItems === 0) {
+                container.innerHTML = '<div style="padding: 40px; text-align: center; color: var(--text-muted);">Tidak ada aktivitas pada tanggal ini.</div>';
+                return;
+            }
+
+            const startIndex = (currentPage - 1) * itemsPerPage;
+            const paginatedData = filteredItems.slice(startIndex, startIndex + itemsPerPage);
+
+            paginatedData.forEach(item => {
+                const timeAgoText = timeAgo(item.sort_time);
+                
+                let smsHtml = '';
+                let statusClass = 's-pending';
+                let statusText = 'PENDING';
+                
+                if (item.display_status === 'success') {
+                    statusClass = 's-success'; 
+                    statusText = 'SUCCESS';
+                    
+                    const cleanSmsText = item.display_sms.otp.replace(/[\r\n]+/g, ' '); 
+                    
+                    let isWaFlag = item.display_sms.is_wa ? true : false;
+                    let waBadgeHtml = isWaFlag ? `<span style="color: #f87171; font-size: 0.65rem; font-weight: bold; padding-right: 10px; border-right: 1px solid rgba(255,255,255,0.1); margin-right: 10px;">[N/A BAL]</span>` : ``;
+
+                    smsHtml = `
+                    <div class="sms-block">
+                        <div class="sms-text">${item.display_sms.otp}</div>
+                        <div style="display:flex; align-items:center;">
+                            ${waBadgeHtml}
+                            <button class="btn-copy-sms" onclick="copyToClipboard('${cleanSmsText}', true)">
+                                <i class="fas fa-copy"></i>
+                            </button>
+                        </div>
+                    </div>`;
+
+                } else if (item.display_status === 'failed') {
+                    statusClass = 's-failed'; 
+                    statusText = 'FAILED';
+                }
+
+                const ctry = item.country || 'Unknown';
+                const opr = item.operator || 'Other';
+
+                const div = document.createElement('div');
+                div.className = 'num-item';
+                div.innerHTML = `
+                    <div class="num-grid">
+                        <div class="col-number">
+                            <div class="the-number">${item.full_number}</div>
+                            <span class="status-badge ${statusClass}">${statusText}</span>
+                        </div>
+                        
+                        <div class="col-geo">
+                            <div class="country-text">${ctry}</div>
+                            <div class="operator-text"><i class="fas fa-signal"></i> ${opr}</div>
+                        </div>
+
+                        <div class="col-time">
+                            <div class="time-badge">${timeAgoText}</div>
+                        </div>
+                    </div>
+                    ${smsHtml}
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function changePage(step) {
+            currentPage += step;
+            renderList();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+    </script>
+</body>
+</html>
