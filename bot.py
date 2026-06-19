@@ -307,46 +307,97 @@ class ZuraClient:
         return out
 
     # ─────────────────────────────── auto get number
+    def _scrape_ranges_from_page(self) -> list[str]:
+        """
+        Scrape halaman getnum dan ambil semua pola range (angka + XXX)
+        dari HTML, atribut data-*, value option, dan blok script.
+        Contoh pola: 22465375XXX  /  2246XXXXXXX  /  9876543XXX
+        """
+        if not self.ensure_login():
+            return []
+        try:
+            resp = self.session.get(GETNUM_URL, timeout=15)
+        except requests.RequestException:
+            return []
+
+        html = resp.text
+        soup = BeautifulSoup(html, "html.parser")
+
+        seen: set[str] = set()
+        results: list[str] = []
+
+        def add(r: str):
+            r = r.strip()
+            # Normalise: pastikan diakhiri minimal XXX
+            clean = r.rstrip("Xx")
+            normalized = clean + "XXX"
+            if normalized not in seen and re.match(r"^\d{5,11}X{3}$", normalized):
+                seen.add(normalized)
+                results.append(normalized)
+
+        # 1. Regex di seluruh HTML: cari pola digit diikuti X{3,}
+        for m in re.findall(r"\b(\d{5,11}[Xx]{3,})\b", html):
+            add(m)
+
+        # 2. Atribut data-range / value pada <option> / data-value
+        for el in soup.find_all(True):
+            for attr in ("data-range", "data-value", "value"):
+                val = el.get(attr, "")
+                if val and re.match(r"^\d{5,11}[Xx]{3,}$", val.strip()):
+                    add(val)
+
+        # 3. Blok <script>: cari semua string yang cocok pola range
+        for sc in soup.find_all("script"):
+            txt = sc.string or ""
+            for m in re.findall(r"['\"](\d{5,11}[Xx]{3,})['\"]", txt):
+                add(m)
+            # Juga cari array JSON inline: ["2246XXX", ...]
+            for m in re.findall(r"(\d{5,11}[Xx]{3,})", txt):
+                add(m)
+
+        log.info(f"[scrape] Ditemukan {len(results)} range dari halaman getnum")
+        return results
+
     def build_auto_candidates(self) -> list[str]:
         """
         Bangun daftar range kandidat untuk auto search.
-        Strategi:
-          1. Range dari sync_data (diurutkan: SUCCESS dulu, lalu terbaru)
-          2. Variasi prefix lebih pendek (hapus 1 digit → jangkauan lebih luas)
+        Prioritas:
+          1. Scrape langsung dari halaman getnum (range aktif / tersedia)
+          2. Fallback ke history sync_data kalau halaman kosong/gagal
         """
-        data = self.sync_data()
-        if not data:
-            return []
-
-        nums = data.get("numbers") or []
-
-        # Kelompokkan berdasarkan status: success dulu, lalu yang lain
-        success_nums = [n for n in nums if n.get("status") == "success"]
-        other_nums   = [n for n in nums if n.get("status") != "success"]
-
-        ordered = (
-            sorted(success_nums, key=lambda x: float(x.get("last_update") or x.get("time") or 0), reverse=True)
-            + sorted(other_nums,  key=lambda x: float(x.get("last_update") or x.get("time") or 0), reverse=True)
-        )
-
         seen: set[str] = set()
         candidates: list[str] = []
 
-        for num in ordered:
-            # Range asli dari API (sudah dalam format XXXXXXXX)
-            raw_range = str(num.get("range") or "")
-            if raw_range and raw_range not in seen:
-                seen.add(raw_range)
-                candidates.append(raw_range)
+        def push(r: str):
+            if r and r not in seen:
+                seen.add(r)
+                candidates.append(r)
 
-            # Variasi: prefix lebih pendek (hapus 1 digit sebelum XXX)
-            clean = raw_range.rstrip("Xx")
-            if len(clean) > 6:
-                short = clean[:-1] + "XXX"
-                if short not in seen:
-                    seen.add(short)
-                    candidates.append(short)
+        # ── Prioritas 1: scrape halaman ──────────────────────────────────────
+        page_ranges = self._scrape_ranges_from_page()
+        for r in page_ranges:
+            push(r)
 
+        # ── Prioritas 2: fallback dari history (kalau halaman kosong) ────────
+        if not candidates:
+            data = self.sync_data() or {}
+            nums = data.get("numbers") or []
+            # SUCCESS dulu, lalu terbaru
+            success_nums = [n for n in nums if n.get("status") == "success"]
+            other_nums   = [n for n in nums if n.get("status") != "success"]
+            ordered = (
+                sorted(success_nums, key=lambda x: float(x.get("last_update") or x.get("time") or 0), reverse=True)
+                + sorted(other_nums,  key=lambda x: float(x.get("last_update") or x.get("time") or 0), reverse=True)
+            )
+            for num in ordered:
+                raw = str(num.get("range") or "")
+                push(raw)
+                # Variasi pendek
+                clean = raw.rstrip("Xx")
+                if len(clean) > 6:
+                    push(clean[:-1] + "XXX")
+
+        log.info(f"[auto] Total kandidat: {len(candidates)} (halaman={len(page_ranges)}, fallback={max(0,len(candidates)-len(page_ranges))})")
         return candidates
 
     def auto_get_number(self, on_progress=None) -> tuple[str | None, str | None, str | None]:
