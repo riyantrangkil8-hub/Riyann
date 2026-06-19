@@ -992,6 +992,83 @@ async def cancel_conv(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ---------------------------------------------------------------------------
+# /debug_page  (admin only)
+# ---------------------------------------------------------------------------
+async def cmd_debug_page(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    Fetch halaman getnum, tampilkan:
+    - Ranges yang ditemukan scraper
+    - Snippet HTML mentah (kirim sebagai file .txt)
+    """
+    user = update.effective_user
+    if not is_admin(user.id):
+        await update.message.reply_text("⛔ Hanya admin.")
+        return
+
+    msg = await update.message.reply_text("🔄 Fetching halaman getnum...")
+
+    import asyncio, io
+    loop = asyncio.get_event_loop()
+
+    # ── 1. Login & ambil HTML ────────────────────────────────────────────────
+    def fetch_page():
+        if not zura.ensure_login():
+            return None, "Gagal login."
+        try:
+            r = zura.session.get(GETNUM_URL, timeout=15)
+            return r.text, None
+        except Exception as e:
+            return None, str(e)
+
+    html, err = await loop.run_in_executor(None, fetch_page)
+
+    if err or not html:
+        await msg.edit_text(f"❌ Error: {err or 'HTML kosong'}")
+        return
+
+    # ── 2. Jalankan scraper ──────────────────────────────────────────────────
+    page_ranges = await loop.run_in_executor(None, zura._scrape_ranges_from_page)
+
+    # ── 3. Tampilkan ringkasan ───────────────────────────────────────────────
+    if page_ranges:
+        range_list = "\n".join(f"  `{r}`" for r in page_ranges[:30])
+        suffix     = f"\n_...dan {len(page_ranges)-30} lainnya_" if len(page_ranges) > 30 else ""
+        summary    = (
+            f"🔍 *Debug Halaman Getnum*\n\n"
+            f"📡 Range ditemukan: *{len(page_ranges)}*\n\n"
+            f"{range_list}{suffix}"
+        )
+    else:
+        summary = (
+            "🔍 *Debug Halaman Getnum*\n\n"
+            "⚠️ *Tidak ada range ditemukan oleh scraper.*\n\n"
+            "Kemungkinan:\n"
+            "• Range di-render oleh JavaScript (SPA)\n"
+            "• Pola format berbeda dari `\\d+XXX`\n"
+            "• Halaman kosong / belum login\n\n"
+            "📄 HTML mentah dikirim sebagai file di bawah."
+        )
+
+    await msg.edit_text(summary, parse_mode="Markdown",
+                        reply_markup=InlineKeyboardMarkup([[
+                            InlineKeyboardButton("🔙 Menu Utama", callback_data="menu_main")
+                        ]]))
+
+    # ── 4. Kirim HTML mentah sebagai file .txt ───────────────────────────────
+    html_bytes = html.encode("utf-8", errors="replace")
+    buf = io.BytesIO(html_bytes[:80_000])          # max 80 KB biar tidak timeout
+    buf.name = "getnum_page.html"
+    await update.message.reply_document(
+        document=buf,
+        filename="getnum_page.html",
+        caption=(
+            f"📄 HTML halaman getnum ({len(html):,} karakter, dikirim {min(len(html),80000):,} pertama)\n"
+            "Buka di browser/editor untuk lihat struktur lengkap."
+        ),
+    )
+
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 def main():
@@ -1021,6 +1098,7 @@ def main():
     )
 
     app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("debug_page", cmd_debug_page))
     app.add_handler(conv)
     app.add_handler(CallbackQueryHandler(button_handler))
 
